@@ -8,6 +8,7 @@ use App\Models\Produk;
 use App\Models\Transaksi;
 use App\Models\TransaksiProduk;
 use App\Services\JadwalService;
+use App\Services\PenggantiKapster;
 use App\Support\Jam;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -102,9 +103,17 @@ class KasirController extends Controller
             ];
         }
 
+        // Antrean hari ini yang kapsternya libur/nonaktif: daftar kapster pengganti yang kosong di jam itu
+        $pengganti = [];
+        foreach ($antrean_aktif as $tb) {
+            if (PenggantiKapster::terdampak($tb)) {
+                $pengganti[$tb->id] = PenggantiKapster::kandidat($tb);
+            }
+        }
+
         return view('kasir.dashboard', compact(
             'total_pendapatan', 'kas_hari_ini', 'trx_selesai', 'antrean_menunggu', 'antrean_aktif',
-            'transaksi_terakhir', 'layanan_list', 'produk_list', 'produk_trx', 'walkin_per_kapster', 'slot_acuan'
+            'transaksi_terakhir', 'layanan_list', 'produk_list', 'produk_trx', 'walkin_per_kapster', 'slot_acuan', 'pengganti'
         ));
     }
 
@@ -117,6 +126,9 @@ class KasirController extends Controller
         if ($trx->status_layanan !== 'Menunggu') {
             return $this->gagal('Transaksi ini sudah tidak berstatus Menunggu.');
         }
+        if ($trx->kapster && $trx->kapster->status !== 'Aktif') {
+            return $this->gagal('Kapster '.$trx->kapster->nama.' sedang '.strtolower($trx->kapster->status).'. Ganti kapster antrean ini terlebih dahulu.');
+        }
         if (! $trx->statusMulaiLayanan()[0]) {
             return $this->gagal('Booking ini belum bisa dimulai. Tombol terbuka '.Jam::TOLERANSI_MULAI_MENIT.' menit sebelum jam booking ('.date('d M Y', strtotime($trx->tanggal)).', '.$trx->jam_mulai.' WIB).');
         }
@@ -128,6 +140,17 @@ class KasirController extends Controller
         Transaksi::where('id', $trx->id)->update(['status_layanan' => 'Sedang Dilayani']);
 
         return $this->sukses('Status antrean diubah menjadi Sedang Dilayani.');
+    }
+
+    public function gantiKapster(Request $request, $id)
+    {
+        $kapsterId = (string) $request->input('kapster_id');
+        $galat = $kapsterId === '' ? 'Pilih kapster pengganti terlebih dahulu.' : PenggantiKapster::ganti($id, $kapsterId);
+        if ($galat) {
+            return $this->gagal($galat);
+        }
+
+        return $this->sukses('Antrean dipindahkan ke kapster '.Kapster::where('id', $kapsterId)->value('nama').'.');
     }
 
     public function batalkan(Request $request, $id)
@@ -233,8 +256,9 @@ class KasirController extends Controller
         if ($noWaRaw !== '' && ($noWaRaw !== $noWa || strlen($noWa) > 15)) {
             return $this->gagal('Nomor WhatsApp hanya boleh berisi angka (0-9) maksimal 15 digit.');
         }
-        if (Transaksi::where('kapster_id', $kapsterId)->where('status_layanan', 'Sedang Dilayani')->exists()) {
-            return $this->gagal('Kapster tersebut sedang melayani pelanggan lain. Tunggu sampai selesai sebelum menambah walk-in.');
+        // Penerimaan pelanggan walk-in ditutup pukul 20.30; yang sudah masuk antrean tetap dilayani
+        if (Jam::sekarangMenit() > Jam::BATAS_TERIMA_MENIT) {
+            return $this->gagal('Penerimaan pelanggan sudah ditutup (batas 20.30 WIB). Pelanggan walk-in tidak dapat ditambahkan lagi.');
         }
 
         $slotSekarang = Jam::snap30();
@@ -244,23 +268,40 @@ class KasirController extends Controller
         $selesai = $mulai + (int) $layanan->durasi;
         $jamSelesai = Jam::dariMenit($selesai);
 
-        if (Jam::sekarangMenit() >= 21 * 60) {
-            return $this->gagal('Barbershop sudah tutup (21.00 WIB). Pelanggan walk-in tidak dapat ditambahkan lagi.');
-        }
         if ($mulai < Jam::keMenit($slotSekarang)) {
             return $this->gagal("Jam kedatangan sudah lewat. Pilih jam {$slotSekarang} WIB atau setelahnya.");
         }
-        if (JadwalService::bentrok($kapsterId, date('Y-m-d'), $mulai, $selesai)) {
-            return $this->gagal("Kapster terkunci pada jam {$jam}–{$jamSelesai} WIB karena bentrok dengan jadwal/antrean aktif.");
-        }
 
-        Transaksi::create([
-            'kode_trx' => Transaksi::buatKode(), 'user_id' => null, 'tipe_kunjungan' => 'Walk-in',
-            'nama_pelanggan' => $nama, 'no_wa' => $noWa !== '' ? $noWa : null,
-            'layanan_id' => $layananId, 'kapster_id' => $kapsterId, 'tanggal' => date('Y-m-d'),
-            'jam_mulai' => $jam, 'jam_selesai' => $jamSelesai, 'total_bayar' => $layanan->harga,
-            'status_layanan' => 'Menunggu', 'status_bayar' => 'Menunggu',
-        ]);
+        // Kunci baris kapster (sama seperti booking online) agar walk-in dan booking bersamaan tidak sama-sama lolos
+        try {
+            $error = DB::transaction(function () use ($kapsterId, $mulai, $selesai, $jam, $jamSelesai, $nama, $noWa, $layananId, $layanan) {
+                Kapster::where('id', $kapsterId)->lockForUpdate()->first();
+
+                if (Transaksi::where('kapster_id', $kapsterId)->where('status_layanan', 'Sedang Dilayani')->exists()) {
+                    return 'Kapster tersebut sedang melayani pelanggan lain. Tunggu sampai selesai sebelum menambah walk-in.';
+                }
+                if (JadwalService::bentrok($kapsterId, date('Y-m-d'), $mulai, $selesai)) {
+                    return "Kapster terkunci pada jam {$jam}–{$jamSelesai} WIB karena bentrok dengan jadwal/antrean aktif.";
+                }
+
+                Transaksi::create([
+                    'kode_trx' => Transaksi::buatKode(), 'user_id' => null, 'tipe_kunjungan' => 'Walk-in',
+                    'nama_pelanggan' => $nama, 'no_wa' => $noWa !== '' ? $noWa : null,
+                    'layanan_id' => $layananId, 'kapster_id' => $kapsterId, 'tanggal' => date('Y-m-d'),
+                    'jam_mulai' => $jam, 'jam_selesai' => $jamSelesai, 'total_bayar' => $layanan->harga,
+                    'status_layanan' => 'Menunggu', 'status_bayar' => 'Menunggu',
+                ]);
+
+                return null;
+            });
+        } catch (\Throwable $e) {
+            report($e);
+
+            return $this->gagal('Gagal menyimpan walk-in. Silakan coba lagi.');
+        }
+        if ($error) {
+            return $this->gagal($error);
+        }
 
         return $this->sukses("Pelanggan walk-in berhasil ditambahkan ke antrean ({$jam}–{$jamSelesai} WIB).");
     }
