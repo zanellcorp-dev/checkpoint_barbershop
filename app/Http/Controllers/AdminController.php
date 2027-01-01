@@ -21,7 +21,11 @@ class AdminController extends Controller
         $kasir_aktif = $kasir_list->where('status', 'Aktif')->count();
         $hari_ini_str = tanggal_id(date('Y-m-d'));
 
-        return view('admin.dashboard', compact('kapster_list', 'kasir_list', 'layanan_list', 'produk_list', 'kasir_aktif', 'hari_ini_str'));
+        // Jumlah antrean menunggu hari ini per kapster (untuk peringatan saat kapster diubah menjadi libur)
+        $antrean_kapster = Transaksi::where('status_layanan', 'Menunggu')->where('tanggal', date('Y-m-d'))
+            ->selectRaw('kapster_id, COUNT(*) AS n')->groupBy('kapster_id')->pluck('n', 'kapster_id');
+
+        return view('admin.dashboard', compact('kapster_list', 'kasir_list', 'layanan_list', 'produk_list', 'kasir_aktif', 'hari_ini_str', 'antrean_kapster'));
     }
 
     // ------------------------------------------------------------------ Kapster
@@ -35,8 +39,7 @@ class AdminController extends Controller
         } while (Kapster::where('id', $id)->exists());
 
         Kapster::create([
-            'id' => $id, 'nama' => trim($request->input('nama')),
-            'spesialisasi' => trim((string) $request->input('spesialisasi')), 'status' => $request->input('status'),
+            'id' => $id, 'nama' => trim($request->input('nama')), 'status' => $request->input('status'),
         ]);
 
         return $this->sukses('Kapster baru berhasil ditambahkan.');
@@ -52,8 +55,7 @@ class AdminController extends Controller
             return $this->gagal('Kapster tidak bisa dinonaktifkan karena masih memiliki antrean aktif. Selesaikan atau batalkan antreannya dulu.');
         }
         $kapster->update([
-            'nama' => trim($request->input('nama')),
-            'spesialisasi' => trim((string) $request->input('spesialisasi')), 'status' => $request->input('status'),
+            'nama' => trim($request->input('nama')), 'status' => $request->input('status'),
         ]);
 
         return $this->sukses('Data kapster berhasil diperbarui.');
@@ -99,13 +101,6 @@ class AdminController extends Controller
         return $this->sukses('Data kasir berhasil diperbarui.');
     }
 
-    public function kasirDestroy(User $kasir)
-    {
-        $kasir->delete();
-
-        return $this->sukses('Akun kasir berhasil dihapus.');
-    }
-
     // ------------------------------------------------------------------ Layanan
     public function layananStore(Request $request)
     {
@@ -145,11 +140,26 @@ class AdminController extends Controller
             && Transaksi::where('layanan_id', $layanan->id)->whereIn('status_layanan', ['Menunggu', 'Sedang Dilayani'])->exists()) {
             return $this->gagal('Layanan tidak bisa dinonaktifkan karena masih dipakai antrean aktif. Selesaikan atau batalkan antreannya dulu.');
         }
+        $upload = UploadGambar::simpan($request, 'gambar_file', 'layanan', $galat);
+        if ($galat) {
+            return $this->gagal($galat);
+        }
+        $url = trim((string) $request->input('gambar'));
+        if ($url !== '' && (! preg_match('#^https?://#i', $url) || strlen($url) > 255)) {
+            return $this->gagal('URL gambar harus diawali http:// atau https:// (maksimal 255 karakter).');
+        }
+        // Prioritas: file baru dari perangkat, lalu URL baru; kosong berarti gambar lama dipertahankan
+        $lama = $layanan->gambar ?: null;
+        $baru = $upload ?: ($url !== '' ? $url : $lama);
+
         $layanan->update([
             'nama' => trim($request->input('nama')), 'kategori' => $request->input('kategori'),
             'durasi' => (int) $request->input('durasi'), 'harga' => (int) $request->input('harga'),
-            'status' => $status,
+            'status' => $status, 'gambar' => $baru,
         ]);
+        if ($lama && $lama !== $baru) {
+            UploadGambar::hapus($lama);
+        }
 
         return $this->sukses('Data layanan berhasil diperbarui.');
     }
@@ -238,7 +248,7 @@ class AdminController extends Controller
         if (! $baru && $pw !== '' && strlen($pw) < 6) {
             return 'Kata sandi baru minimal 6 karakter.';
         }
-        if (! $baru && ! in_array($r->input('status'), ['Aktif', 'Nonaktif'], true)) {
+        if (! $baru && ! in_array($r->input('status'), ['Aktif', 'Libur', 'Nonaktif'], true)) {
             return 'Status kasir tidak valid.';
         }
 
@@ -248,6 +258,7 @@ class AdminController extends Controller
     private function errLayanan(Request $r): ?string
     {
         $dur = (string) $r->input('durasi');
+        $r->merge(['harga' => str_replace(['.', ' '], '', (string) $r->input('harga'))]);
         $hrg = (string) $r->input('harga');
         if (! in_array($r->input('kategori'), ['Potong rambut', 'Paket grooming'], true)) {
             return 'Kategori layanan tidak valid.';
@@ -267,6 +278,7 @@ class AdminController extends Controller
 
     private function errProduk(Request $r, ?Produk $produk): ?string
     {
+        $r->merge(['harga' => str_replace(['.', ' '], '', (string) $r->input('harga'))]);
         $hrg = (string) $r->input('harga');
         $stk = (string) $r->input('stok');
         $gbr = trim((string) $r->input('gambar'));
