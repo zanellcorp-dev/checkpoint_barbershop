@@ -32,11 +32,11 @@ class DatabaseSeeder extends Seeder
         }
 
         foreach ([
-            ['KPS-001', 'Rizky Ramadhan', 'Fade & Skin Fade'],
-            ['KPS-002', 'Fajar Nugraha', 'Potong Klasik'],
-            ['KPS-003', 'Dimas Saputra', 'Potong Rambut Anak & Styling'],
-        ] as [$id, $nama, $spes]) {
-            Kapster::create(['id' => $id, 'nama' => $nama, 'spesialisasi' => $spes, 'status' => 'Aktif']);
+            ['KPS-001', 'Rizky Ramadhan'],
+            ['KPS-002', 'Fajar Nugraha'],
+            ['KPS-003', 'Dimas Saputra'],
+        ] as [$id, $nama]) {
+            Kapster::create(['id' => $id, 'nama' => $nama, 'status' => 'Aktif']);
         }
 
         foreach ([

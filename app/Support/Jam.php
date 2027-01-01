@@ -15,6 +15,9 @@ class Jam
         '18.00', '18.30', '19.00', '19.30', '20.00', '20.30',
     ];
 
+    /** Batas terakhir menerima pelanggan baru (booking maupun walk-in): 20.30. Yang sudah masuk tetap dilayani. */
+    public const BATAS_TERIMA_MENIT = 1230;
+
     /** Tombol "Mulai Dilayani" booking terbuka sekian menit sebelum jam booking */
     public const TOLERANSI_MULAI_MENIT = 15;
 

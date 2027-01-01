@@ -14,7 +14,6 @@ return new class extends Migration
         Schema::create('kapster', function (Blueprint $t) {
             $t->string('id', 10)->primary();
             $t->string('nama', 100);
-            $t->string('spesialisasi', 100);
             $t->enum('status', ['Aktif', 'Libur', 'Nonaktif'])->default('Aktif');
         });
     }

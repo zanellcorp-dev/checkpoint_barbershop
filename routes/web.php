@@ -28,6 +28,11 @@ Route::middleware('role:customer,kasir')->group(function () {
     Route::post('/booking', [BookingController::class, 'store'])->name('booking.store');
 });
 Route::get('/riwayat', [BookingController::class, 'riwayat'])->middleware('role:customer')->name('riwayat');
+// Hanya untuk booking hari ini yang kapsternya berhalangan
+Route::middleware('role:customer')->prefix('riwayat')->name('riwayat.')->group(function () {
+    Route::post('/{id}/ganti-kapster', [BookingController::class, 'gantiKapster'])->name('ganti-kapster');
+    Route::post('/{id}/batalkan', [BookingController::class, 'batalkanBerhalangan'])->name('batalkan');
+});
 
 // Kasir (khusus peran kasir; admin mengelola data master lewat dashboard admin)
 Route::middleware('role:kasir')->prefix('kasir')->name('kasir.')->group(function () {
@@ -37,6 +42,7 @@ Route::middleware('role:kasir')->prefix('kasir')->name('kasir.')->group(function
     Route::post('/walkin', [KasirController::class, 'walkin'])->name('walkin');
     Route::post('/antrean/{id}/mulai', [KasirController::class, 'mulai'])->name('mulai');
     Route::post('/antrean/{id}/batalkan', [KasirController::class, 'batalkan'])->name('batalkan');
+    Route::post('/antrean/{id}/ganti-kapster', [KasirController::class, 'gantiKapster'])->name('ganti-kapster');
     Route::post('/antrean/{id}/selesai', [KasirController::class, 'selesaikan'])->name('selesai');
 });
 
@@ -49,7 +55,6 @@ Route::middleware('role:admin')->prefix('admin')->name('admin.')->group(function
 
     Route::post('/kasir', [AdminController::class, 'kasirStore'])->name('kasir.store');
     Route::put('/kasir/{kasir}', [AdminController::class, 'kasirUpdate'])->name('kasir.update');
-    Route::delete('/kasir/{kasir}', [AdminController::class, 'kasirDestroy'])->name('kasir.destroy');
 
     Route::post('/layanan', [AdminController::class, 'layananStore'])->name('layanan.store');
     Route::put('/layanan/{layanan}', [AdminController::class, 'layananUpdate'])->name('layanan.update');
@@ -59,5 +64,12 @@ Route::middleware('role:admin')->prefix('admin')->name('admin.')->group(function
     Route::delete('/produk/{produk}', [AdminController::class, 'produkDestroy'])->name('produk.destroy');
 });
 
-// Owner
-Route::get('/owner', [OwnerController::class, 'index'])->middleware('role:owner')->name('owner.dashboard');
+// Owner: satu halaman per topik (menu sidebar). Nama rute owner.dashboard tetap untuk halaman ringkasan.
+Route::middleware('role:owner')->prefix('owner')->name('owner.')->group(function () {
+    Route::get('/', [OwnerController::class, 'ringkasan'])->name('dashboard');
+    Route::get('/laporan-harian', [OwnerController::class, 'harian'])->name('harian');
+    Route::get('/layanan-produk', [OwnerController::class, 'layanan'])->name('layanan');
+    Route::get('/stok-produk', [OwnerController::class, 'stok'])->name('stok');
+    Route::get('/kinerja-barber', [OwnerController::class, 'barber'])->name('barber');
+    Route::get('/riwayat', [OwnerController::class, 'riwayat'])->name('riwayat');
+});
