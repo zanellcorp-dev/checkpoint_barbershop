@@ -1,5 +1,7 @@
 @extends('layouts.app')
 
+@section('title', 'Katalog')
+
 @section('content')
 
 <!-- Hero Banner Gelap -->
@@ -81,5 +83,46 @@
         </div>
     </div>
     @endif
+
+    <!-- Lokasi (Google Maps) -->
+    @php
+        $peta_alamat = 'Checkpoint Barbershop, Jl. Otto Iskandardinata No.56, Karanganyar, Kec. Subang, Kab. Subang, Jawa Barat';
+        // Agar titiknya persis di toko: buka Google Maps > cari tokonya > Bagikan > Sematkan peta,
+        // lalu tempel alamat src dari kode iframe-nya ke $peta_embed di bawah.
+        $peta_embed = 'https://www.google.com/maps?q='.urlencode($peta_alamat).'&output=embed';
+        $peta_buka = 'https://www.google.com/maps/search/?api=1&query='.urlencode($peta_alamat);
+        $peta_rute = 'https://www.google.com/maps/dir/?api=1&destination='.urlencode($peta_alamat);
+    @endphp
+    <section class="mt-14">
+        <h2 class="font-serif-title text-2xl font-bold text-gray-900 mb-6">Lokasi Kami</h2>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div class="bg-white rounded-xl border border-gray-200 p-6 shadow-sm flex flex-col justify-between gap-6">
+                <div class="space-y-4 text-xs">
+                    <div>
+                        <div class="text-[11px] uppercase tracking-widest text-gray-400 mb-1">Alamat</div>
+                        <div class="text-gray-800 leading-relaxed font-medium">
+                            Jl. Otto Iskandardinata No.56, Karanganyar,<br>Kec. Subang, Kab. Subang
+                        </div>
+                    </div>
+                    <div>
+                        <div class="text-[11px] uppercase tracking-widest text-gray-400 mb-1">Jam buka</div>
+                        <div class="text-gray-800 font-medium">Setiap hari, 09.00 – 21.00 WIB</div>
+                    </div>
+                    <div>
+                        <div class="text-[11px] uppercase tracking-widest text-gray-400 mb-1">Instagram</div>
+                        <div class="text-gray-800 font-medium">@@checkpointbarber</div>
+                    </div>
+                </div>
+                <div class="flex flex-col gap-2 text-xs">
+                    <a href="{{ $peta_rute }}" target="_blank" rel="noopener" class="btn-primary text-center font-semibold px-4 py-2.5 rounded-lg">Petunjuk arah</a>
+                    <a href="{{ $peta_buka }}" target="_blank" rel="noopener" class="text-center font-semibold px-4 py-2.5 rounded-lg bg-white border border-gray-200 hover:bg-gray-50 text-gray-700">Buka di Google Maps</a>
+                </div>
+            </div>
+            <div class="md:col-span-2 rounded-xl overflow-hidden border border-gray-200 shadow-sm bg-gray-100 min-h-[320px]">
+                <iframe src="{{ $peta_embed }}" title="Lokasi Checkpoint Barbershop di Google Maps" class="w-full h-full min-h-[320px] border-0"
+                        loading="lazy" allowfullscreen referrerpolicy="no-referrer-when-downgrade"></iframe>
+            </div>
+        </div>
+    </section>
 </div>
 @endsection

@@ -7,6 +7,7 @@ use App\Models\Layanan;
 use App\Models\Transaksi;
 use App\Models\TransaksiProduk;
 use App\Services\JadwalService;
+use App\Services\PenggantiKapster;
 use App\Support\Jam;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -89,7 +90,7 @@ class BookingController extends Controller
         $layananId = (string) $request->input('layanan_id');
         $userId = $request->user()->id;
 
-        $layanan = Layanan::find($layananId);
+        $layanan = Layanan::aktif()->find($layananId);
         $durasi = (int) ($layanan->durasi ?? 30);
         $kapsterValid = Kapster::where('id', $kapsterId)->where('status', 'Aktif')->exists();
 
@@ -121,7 +122,12 @@ class BookingController extends Controller
                     Kapster::where('id', $kapsterId)->lockForUpdate()->first();
 
                     if (JadwalService::bentrok($kapsterId, $tgl, $mulai, $selesai)) {
-                        return 'Kapster tersebut masih melayani pelanggan lain atau jadwalnya bentrok pada rentang waktu yang belum selesai.';
+                        // Siapa yang lebih dulu menekan Booking Sekarang yang mendapat slot; yang kedua ditolak,
+                        // apa pun layanan yang dipilih (jam dan kapster yang sama tetap bentrok).
+                        $namaKapster = Kapster::where('id', $kapsterId)->value('nama');
+
+                        return 'Booking tidak dapat dilakukan karena kapster '.$namaKapster.' pada '.tanggal_id($tgl).' jam '.$jam
+                            .' WIB sudah diambil pelanggan lain. Silakan pilih kapster atau jam yang berbeda.';
                     }
                     $ganda = Transaksi::where('tanggal', $tgl)->where('jam_mulai', $jam)->where('user_id', $userId)
                         ->whereNotIn('status_layanan', ['Selesai', 'Dibatalkan'])->exists();
@@ -164,6 +170,35 @@ class BookingController extends Controller
         $produk_per_trx = TransaksiProduk::whereIn('transaksi_id', $riwayat_list->pluck('id'))
             ->orderBy('id')->get()->groupBy('transaksi_id');
 
-        return view('customer.riwayat', compact('riwayat_list', 'produk_per_trx'));
+        // Booking hari ini yang kapsternya berhalangan: tawarkan kapster lain yang kosong di jam yang sama
+        $pengganti = [];
+        foreach ($riwayat_list as $r) {
+            if (PenggantiKapster::terdampak($r)) {
+                $pengganti[$r->id] = PenggantiKapster::kandidat($r);
+            }
+        }
+
+        return view('customer.riwayat', compact('riwayat_list', 'produk_per_trx', 'pengganti'));
+    }
+
+    public function gantiKapster(Request $request, $id)
+    {
+        $kapsterId = (string) $request->input('kapster_id');
+        $galat = $kapsterId === '' ? 'Pilih kapster pengganti terlebih dahulu.' : PenggantiKapster::ganti($id, $kapsterId, $request->user()->id);
+        if ($galat) {
+            return redirect()->route('riwayat')->with('error', $galat);
+        }
+
+        return redirect()->route('riwayat')->with('sukses', 'Booking dipindahkan ke kapster '.Kapster::where('id', $kapsterId)->value('nama').'. Jam dan layanan tetap sama.');
+    }
+
+    public function batalkanBerhalangan(Request $request, $id)
+    {
+        $galat = PenggantiKapster::batalkanOlehPelanggan($id, $request->user()->id);
+        if ($galat) {
+            return redirect()->route('riwayat')->with('error', $galat);
+        }
+
+        return redirect()->route('riwayat')->with('sukses', 'Booking dibatalkan. Kamu bisa membuat booking baru di jam atau kapster lain.');
     }
 }
