@@ -13,7 +13,7 @@ class Kapster extends Model
 
     public const STATUS = ['Aktif', 'Libur', 'Nonaktif'];
 
-    protected $fillable = ['id', 'nama', 'spesialisasi', 'status'];
+    protected $fillable = ['id', 'nama', 'status'];
 
     public function scopeAktif($query)
     {

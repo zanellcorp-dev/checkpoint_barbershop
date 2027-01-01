@@ -10,6 +10,11 @@ return new class extends Migration
 {
     public function up(): void
     {
+        // Di database kosong, tabelnya dibuat oleh file create_* (yang sudah memuat perubahan ini)
+        if (! Schema::hasTable('layanan') || ! Schema::hasTable('transaksi')) {
+            return;
+        }
+
         if (! Schema::hasColumn('layanan', 'status')) {
             Schema::table('layanan', function (Blueprint $t) {
                 $t->enum('status', ['Aktif', 'Nonaktif'])->default('Aktif');

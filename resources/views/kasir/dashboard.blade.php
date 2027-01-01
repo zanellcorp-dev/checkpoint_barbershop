@@ -22,6 +22,16 @@
         <div class="mb-6 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">{{ $error }}</div>
     @endif
 
+@php
+    $map = [];
+    foreach ($walkin_per_kapster as $wk) {
+        $map[(string)$wk['id']] = ['nama' => $wk['kapster'], 'intervals' => $wk['intervals']];
+    }
+@endphp
+    <!-- Bagian yang diperbarui otomatis (polling) -->
+    <div id="live-kasir">
+    <script type="application/json" id="data-jadwal">@json($map)</script>
+
     <!-- 3 Kartu Ringkasan -->
     <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
         <div class="bg-white rounded-xl border border-gray-200 p-6 shadow-sm">
@@ -43,7 +53,11 @@
         <div class="lg:col-span-2 space-y-6">
             @if($antrean_aktif->isNotEmpty())
                 @foreach($antrean_aktif as $tb)
-                <div class="bg-white rounded-xl border border-gray-200 p-6 shadow-sm">
+                @php $terdampak = \App\Services\PenggantiKapster::terdampak($tb); @endphp
+                <div class="bg-white rounded-xl border {{ $terdampak ? 'border-red-300' : 'border-gray-200' }} p-6 shadow-sm transition"
+                     data-terdampak="{{ $terdampak ? 1 : 0 }}"
+                     data-antrean-id="{{ $tb['id'] }}" data-tipe="{{ $tb['tipe_kunjungan'] }}"
+                     data-nama="{{ $tb['nama_pelanggan'] }}" data-jam="{{ $tb['jam_mulai'] }}">
                     <div class="flex justify-between items-start mb-4">
                         <div>
                             <span class="text-[10px] font-bold text-[#1D4E89] uppercase tracking-wider">Antrean Aktif • {{ $tb['kode_trx'] }}</span>
@@ -68,6 +82,25 @@
                         </div>
                     </div>
 
+                    @if($terdampak)
+                    <div class="mt-4 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">
+                        <div class="font-semibold">Kapster {{ $tb['nama_kapster'] }} sedang {{ strtolower($tb->kapster->status) }}. Antrean ini harus dipindahkan atau dibatalkan.</div>
+                        @if(($pengganti[$tb['id']] ?? collect())->isNotEmpty())
+                            <form method="POST" action="{{ route('kasir.ganti-kapster', $tb['id']) }}" class="mt-2 flex flex-wrap items-center gap-2">
+                                @csrf
+                                <select name="kapster_id" class="px-2 py-1.5 border border-red-200 rounded-lg bg-white text-gray-800">
+                                    @foreach($pengganti[$tb['id']] as $kp)
+                                        <option value="{{ $kp->id }}">{{ $kp->nama }}</option>
+                                    @endforeach
+                                </select>
+                                <button type="submit" class="bg-red-600 hover:bg-red-700 text-white px-3 py-1.5 rounded-lg font-semibold transition">Ganti kapster</button>
+                            </form>
+                        @else
+                            <div class="mt-1">Tidak ada kapster lain yang kosong pada jam {{ $tb['jam_mulai'] }} WIB. Minta pelanggan menunggu sampai ada yang kosong, atau batalkan antrean.</div>
+                        @endif
+                    </div>
+                    @endif
+
                     <div class="pt-4 flex flex-wrap items-center justify-between gap-4">
                         <div class="text-xs">
                             <span class="text-gray-400">WhatsApp:</span> <span class="font-medium text-gray-800">{{ $tb['no_wa'] ?: '-' }}</span>
@@ -75,7 +108,11 @@
                         <div class="flex flex-wrap gap-2">
                             @if($tb['status_layanan'] === 'Menunggu')
                                 @php [$boleh_mulai, $buka_pada] = $tb->statusMulaiLayanan(); @endphp
-                                @if($boleh_mulai)
+                                @if($terdampak)
+                                <button type="button" disabled title="Ganti kapster terlebih dahulu" class="bg-gray-200 text-gray-400 px-5 py-2 rounded-lg text-xs font-semibold cursor-not-allowed">
+                                    Mulai Dilayani • ganti kapster dulu
+                                </button>
+                                @elseif($boleh_mulai)
                                 <form method="POST" action="{{ route('kasir.mulai', $tb['id']) }}">
                                     @csrf
                                     <button type="submit" class="btn-primary px-5 py-2 rounded-lg text-xs font-semibold">
@@ -233,6 +270,7 @@
             </div>
         </div>
     </div>
+    </div>
 </div>
 
 <!-- Modal Walk-in -->
@@ -347,14 +385,12 @@
 }
 </style>
 
+<script src="{{ asset('js/live-poll.js') }}"></script>
 <script>
-@php
-    $map = [];
-    foreach ($walkin_per_kapster as $wk) {
-        $map[(string)$wk['id']] = ['nama' => $wk['kapster'], 'intervals' => $wk['intervals']];
-    }
-@endphp
-const KAPSTER_JADWAL = @json($map);
+// Jadwal kapster dibaca dari elemen #data-jadwal yang ikut diperbarui otomatis
+function jadwalKapster() {
+    try { return JSON.parse(document.getElementById('data-jadwal').textContent); } catch (e) { return {}; }
+}
 
 function jamKeMenitJs(j) {
     const p = String(j || '00.00').replace(':', '.').split('.');
@@ -368,6 +404,7 @@ function syncWalkinLock() {
     const info = document.getElementById('walkinLockInfo');
     if (!selK || !selJ || !selL || !selK.options.length) return;
 
+    const KAPSTER_JADWAL = jadwalKapster();
     const start = jamKeMenitJs(selJ.value);
     const dur = parseInt(selL.options[selL.selectedIndex]?.dataset.durasi || '30', 10);
     const end = start + Math.max(1, dur);
@@ -393,7 +430,7 @@ function syncWalkinLock() {
     if (curLocked && firstFree !== -1) selK.selectedIndex = firstFree;
     if (info) {
         if (firstFree === -1) {
-            info.textContent = 'Semua kapster terkunci di jam ini. Geser Jam Kedatangan.';
+            info.textContent = 'Semua kapster terkunci di jam ini. Geser Jam Kedatangan, atau minta pelanggan menunggu sampai ada kapster yang kosong.';
             info.className = 'text-[11px] text-red-700 font-medium mt-1';
         } else {
             info.textContent = 'Kapster yang terkunci tidak bisa dipilih di rentang jam ini.';
@@ -460,5 +497,37 @@ function cetakStrukBaris(kode, waktu, pelanggan, layanan, kapster, total, hargaL
     window.print();
 }
 document.addEventListener('DOMContentLoaded', syncWalkinLock);
+
+// Pembaruan otomatis: antrean, ringkasan, dan status walk-in diperbarui tiap 3 detik
+let antreanBaru = [];
+livePoll({
+    selector: '#live-kasir',
+    interval: 3000,
+    beforeSwap: function (lama, baru) {
+        const dulu = {};
+        lama.querySelectorAll('[data-antrean-id]').forEach(e => { dulu[e.dataset.antreanId] = e.dataset.terdampak; });
+        baru.querySelectorAll('[data-antrean-id]').forEach(e => {
+            if (e.dataset.terdampak === '1' && dulu[e.dataset.antreanId] === '0') {
+                liveToast('Kapster berhalangan: antrean ' + e.dataset.nama + ' (' + e.dataset.jam + ' WIB) perlu dipindahkan');
+            }
+        });
+        const idLama = new Set(Array.from(lama.querySelectorAll('[data-antrean-id]')).map(e => e.dataset.antreanId));
+        antreanBaru = Array.from(baru.querySelectorAll('[data-antrean-id]')).filter(e => !idLama.has(e.dataset.antreanId));
+        antreanBaru.filter(e => e.dataset.tipe === 'Booking').forEach(e => {
+            liveToast('Booking baru masuk: ' + e.dataset.nama + ' • ' + e.dataset.jam + ' WIB');
+        });
+    },
+    afterPoll: function (doc, berubah) {
+        if (!berubah) { return; }
+        antreanBaru.forEach(function (e) {
+            const kartu = document.querySelector('#live-kasir [data-antrean-id="' + e.dataset.antreanId + '"]');
+            if (!kartu) { return; }
+            kartu.classList.add('ring-2', 'ring-[#1D4E89]');
+            setTimeout(function () { kartu.classList.remove('ring-2', 'ring-[#1D4E89]'); }, 8000);
+        });
+        antreanBaru = [];
+        syncWalkinLock();
+    }
+});
 </script>
 @endsection

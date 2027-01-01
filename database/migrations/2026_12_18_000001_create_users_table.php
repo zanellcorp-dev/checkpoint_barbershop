@@ -19,7 +19,7 @@ return new class extends Migration
             $t->string('no_hp', 20)->nullable();
             $t->string('password', 255);
             $t->enum('role', ['customer', 'kasir', 'admin', 'owner'])->default('customer');
-            $t->enum('status', ['Aktif', 'Nonaktif'])->default('Aktif');
+            $t->enum('status', ['Aktif', 'Libur', 'Nonaktif'])->default('Aktif');
             $t->timestamp('created_at')->useCurrent();
         });
     }

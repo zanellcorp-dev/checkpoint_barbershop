@@ -14,6 +14,9 @@
         'riwayat' => 'M9 5h6M9 9h6M9 13h4M5 3h14v18H5z',
         'admin' => 'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21a8 8 0 0116 0',
         'owner' => 'M3 3v18h18M7 15l4-4 3 3 5-6',
+        'harian' => 'M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 012 2v14a2 2 0 01-2 2H5a2 2 0 01-2-2V6a2 2 0 012-2z',
+        'layanan' => 'M20 12l-8 8-9-9V3h8l9 9zM7.5 7.5h.01',
+        'barber' => 'M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2M9 11a4 4 0 100-8 4 4 0 000 8zM23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75',
     ];
     $menu = [];
     if ($role === 'kasir') {
@@ -25,7 +28,12 @@
         $menu[] = ['admin.dashboard', 'Dashboard Admin', 'admin'];
     }
     if ($role === 'owner') {
-        $menu[] = ['owner.dashboard', 'Dashboard Owner', 'owner'];
+        $menu[] = ['owner.dashboard', 'Ringkasan', 'owner'];
+        $menu[] = ['owner.harian', 'Laporan Harian', 'harian'];
+        $menu[] = ['owner.layanan', 'Layanan & Produk', 'layanan'];
+        $menu[] = ['owner.stok', 'Stok Produk', 'stok'];
+        $menu[] = ['owner.barber', 'Kinerja Barber', 'barber'];
+        $menu[] = ['owner.riwayat', 'Riwayat Transaksi', 'riwayat'];
     }
 @endphp
 <!DOCTYPE html>
@@ -34,7 +42,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>CHECKPOINT BARBERSHOP • Subang</title>
+    <title>{{ trim($__env->yieldContent('title')) !== '' ? trim($__env->yieldContent('title')).' • CHECKPOINT BARBERSHOP' : 'CHECKPOINT BARBERSHOP • Subang' }}</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
     <style>
