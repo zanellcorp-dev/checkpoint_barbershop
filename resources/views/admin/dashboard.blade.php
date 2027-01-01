@@ -50,8 +50,7 @@
                             <tr class="text-gray-400 border-b border-gray-100">
                                 <th class="pb-3 font-medium">ID</th>
                                 <th class="pb-3 font-medium">Nama</th>
-                                <th class="pb-3 font-medium">Spesialisasi</th>
-                                <th class="pb-3 font-medium">Status</th>
+                                                                <th class="pb-3 font-medium">Status</th>
                                 <th class="pb-3 text-right font-medium">Aksi</th>
                             </tr>
                         </thead>
@@ -60,14 +59,13 @@
                                 <tr>
                                     <td class="py-3.5 font-semibold text-gray-700">{{ $k['id'] }}</td>
                                     <td class="py-3.5 font-bold text-gray-900">{{ $k['nama'] }}</td>
-                                    <td class="py-3.5 text-gray-600">{{ $k['spesialisasi'] }}</td>
-                                    <td class="py-3.5">
+                                                                        <td class="py-3.5">
                                         <span class="px-2.5 py-1 rounded text-[11px] font-semibold {{ ['Aktif' => 'bg-green-100 text-green-700', 'Libur' => 'bg-yellow-100 text-yellow-700'][$k['status']] ?? 'bg-gray-200 text-gray-600' }}">
                                             {{ $k['status'] }}
                                         </span>
                                     </td>
                                     <td class="py-3.5 text-right space-x-1">
-                                        <button onclick="bukaModalKapsterEdit({{ js_attr($k['id']) }}, {{ js_attr($k['nama']) }}, {{ js_attr($k['spesialisasi']) }}, {{ js_attr($k['status']) }})" class="px-2.5 py-1 rounded bg-blue-50 text-[#1D4E89] font-medium">Edit</button>
+                                        <button onclick="bukaModalKapsterEdit({{ js_attr($k['id']) }}, {{ js_attr($k['nama']) }}, {{ js_attr($k['status']) }})" class="px-2.5 py-1 rounded bg-blue-50 text-[#1D4E89] font-medium">Edit</button>
                                     </td>
                                 </tr>
                             @endforeach
@@ -97,22 +95,17 @@
                                 </div>
                             </div>
                             <div class="flex items-center gap-2">
-                                <span class="px-2.5 py-1 rounded text-[11px] font-semibold {{ $ks['status'] == 'Aktif' ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700' }}">
+                                <span class="px-2.5 py-1 rounded text-[11px] font-semibold {{ ['Aktif' => 'bg-green-100 text-green-700', 'Libur' => 'bg-yellow-100 text-yellow-700'][$ks['status']] ?? 'bg-gray-200 text-gray-600' }}">
                                     {{ $ks['status'] }}
                                 </span>
                                 <button onclick="bukaModalKasirEdit({{ js_attr($ks['id']) }}, {{ js_attr($ks['nama']) }}, {{ js_attr($ks['email']) }}, {{ js_attr($ks['no_hp']) }}, {{ js_attr($ks['status']) }})" class="px-2.5 py-1 rounded bg-blue-50 text-[#1D4E89] font-medium">Edit</button>
-                                <form method="POST" action="{{ route('admin.kasir.destroy', $ks['id']) }}" class="inline" onsubmit="return confirm('Hapus akun kasir ini?')">
-                                    @csrf
-                                    @method('DELETE')
-                                    <button type="submit" class="px-2.5 py-1 rounded bg-red-50 text-red-600 font-medium">Hapus</button>
-                                </form>
                             </div>
                         </div>
                     @endforeach
                 </div>
                 <div class="mt-4 bg-[#F8FAFC] p-3.5 rounded-lg text-[11px] text-gray-500">
                     <strong class="text-gray-700 block mb-0.5">Manajemen Akun Kasir.</strong>
-                    Admin dapat menambah, mengubah informasi akun, mengubah kata sandi, status aktif/nonaktif, dan menghapus kasir.
+                    Admin dapat menambah, mengubah informasi akun, mengubah kata sandi, dan status aktif/nonaktif. Akun kasir tidak dihapus agar riwayat tetap terjaga; nonaktifkan jika kasir sudah tidak bekerja.
                 </div>
                 <div class="text-[11px] text-gray-400 mt-3">Total kasir aktif hari ini: {{ $kasir_aktif }} dari {{ count($kasir_list) }} akun</div>
             </div>
@@ -139,7 +132,7 @@
                             <div class="font-bold text-[#1D4E89] mt-1">{{ rupiah($l['harga']) }}</div>
                         </div>
                         <div class="space-x-1">
-                            <button onclick="bukaModalLayananEdit({{ js_attr($l['id']) }}, {{ js_attr($l['nama']) }}, {{ js_attr($l['kategori']) }}, {{ js_attr((string)$l['durasi']) }}, {{ js_attr((string)$l['harga']) }}, {{ js_attr($l['status']) }})" class="px-2.5 py-1 rounded bg-blue-50 text-[#1D4E89] font-medium">Edit</button>
+                            <button onclick="bukaModalLayananEdit({{ js_attr($l['id']) }}, {{ js_attr($l['nama']) }}, {{ js_attr($l['kategori']) }}, {{ js_attr((string)$l['durasi']) }}, {{ js_attr((string)$l['harga']) }}, {{ js_attr($l['status']) }}, {{ js_attr($l['gambar'] ?? '') }})" class="px-2.5 py-1 rounded bg-blue-50 text-[#1D4E89] font-medium">Edit</button>
                         </div>
                     </div>
                 @endforeach
@@ -192,7 +185,7 @@
             </div>
             <div>
                 <label class="block mb-1 font-medium text-gray-700">Harga (Rp)</label>
-                <input type="number" name="harga" id="produkHarga" min="0" required placeholder="50000" class="w-full px-3 py-2 border rounded-lg">
+                <input type="text" inputmode="numeric" autocomplete="off" name="harga" id="produkHarga" required placeholder="50.000" oninput="formatRibuan(this)" class="w-full px-3 py-2 border rounded-lg">
             </div>
             <div>
                 <label class="block mb-1 font-medium text-gray-700">Stok</label>
@@ -223,10 +216,6 @@
             <div>
                 <label class="block mb-1 font-medium text-gray-700">Nama Kapster</label>
                 <input type="text" name="nama" id="kapsterNama" required placeholder="Nama Kapster" class="w-full px-3 py-2 border rounded-lg">
-            </div>
-            <div>
-                <label class="block mb-1 font-medium text-gray-700">Spesialisasi</label>
-                <input type="text" name="spesialisasi" id="kapsterSpesialisasi" required placeholder="Spesialisasi" class="w-full px-3 py-2 border rounded-lg">
             </div>
             <div>
                 <label class="block mb-1 font-medium text-gray-700">Status</label>
@@ -275,7 +264,8 @@
                 <label class="block mb-1 font-medium text-gray-700">Status Akun</label>
                 <select name="status" id="kasirStatus" class="w-full px-3 py-2 border rounded-lg">
                     <option value="Aktif">Aktif</option>
-                    <option value="Nonaktif">Nonaktif</option>
+                    <option value="Libur">Libur (sementara)</option>
+                    <option value="Nonaktif">Nonaktif (sudah keluar)</option>
                 </select>
             </div>
             <div class="flex justify-end gap-2 pt-2">
@@ -311,7 +301,7 @@
             </div>
             <div>
                 <label class="block mb-1 font-medium text-gray-700">Harga (Rp)</label>
-                <input type="number" name="harga" id="layananHarga" required placeholder="35000" class="w-full px-3 py-2 border rounded-lg">
+                <input type="text" inputmode="numeric" autocomplete="off" name="harga" id="layananHarga" required placeholder="35.000" oninput="formatRibuan(this)" class="w-full px-3 py-2 border rounded-lg">
             </div>
             <div>
                 <label class="block mb-1 font-medium text-gray-700">Status</label>
@@ -324,7 +314,8 @@
                 <label class="block mb-1 font-medium text-gray-700">Gambar (Opsional)</label>
                 <input type="file" name="gambar_file" accept="image/jpeg,image/png,image/webp" class="w-full px-3 py-2 border rounded-lg bg-white">
                 <p class="text-[10px] text-gray-400 mt-1">JPG/PNG/WEBP, maksimal 2 MB. Atau isi URL di bawah.</p>
-                <input type="text" name="gambar" placeholder="https://..." class="w-full px-3 py-2 border rounded-lg mt-1">
+                <input type="text" name="gambar" id="layananGambar" placeholder="https://..." class="w-full px-3 py-2 border rounded-lg mt-1">
+                <p id="layananGambarInfo" class="hidden text-[10px] text-gray-400 mt-1">Kosongkan jika tidak ingin mengganti gambar saat ini.</p>
             </div>
             <div class="flex justify-end gap-2 pt-2">
                 <button type="button" onclick="document.getElementById('modalLayanan').classList.add('hidden')" class="px-3 py-1.5 text-gray-600">Batal</button>
@@ -336,6 +327,15 @@
 
 <script>
 // Tambah = POST ke route store; Edit = PUT ke route update (id disisipkan ke URL)
+function formatRibuan(el) {
+    const digit = el.value.replace(/\D/g, '');
+    el.value = digit ? Number(digit).toLocaleString('id-ID') : '';
+}
+function isiHarga(id, nilai) {
+    const el = document.getElementById(id);
+    el.value = nilai;
+    formatRibuan(el);
+}
 function togglePw(id, btn) {
     const el = document.getElementById(id);
     const tampil = el.type === 'password';
@@ -353,21 +353,32 @@ function modeForm(formId, methodId, id) {
         m.value = 'PUT';
     }
 }
+const ANTREAN_KAPSTER = @json($antrean_kapster);
+document.getElementById('formKapster').addEventListener('submit', function (e) {
+    const id = document.getElementById('kapsterId').value;
+    const status = document.getElementById('kapsterStatus').value;
+    const n = ANTREAN_KAPSTER[id] || 0;
+    if (id && statusKapsterAwal === 'Aktif' && status !== 'Aktif' && n > 0) {
+        const lanjut = confirm('Kapster ini punya ' + n + ' antrean menunggu hari ini. Antrean itu harus dipindahkan ke kapster lain oleh kasir atau pelanggan. Tetap ubah statusnya?');
+        if (!lanjut) { e.preventDefault(); }
+    }
+});
+
 function bukaModalKapsterTambah() {
     document.getElementById('modalKapsterTitle').innerText = 'Tambah Kapster Baru';
     modeForm('formKapster', 'kapsterAction');
     document.getElementById('kapsterId').value = '';
     document.getElementById('kapsterNama').value = '';
-    document.getElementById('kapsterSpesialisasi').value = '';
     document.getElementById('kapsterStatus').value = 'Aktif';
     document.getElementById('modalKapster').classList.remove('hidden');
 }
-function bukaModalKapsterEdit(id, nama, spesialisasi, status) {
+let statusKapsterAwal = 'Aktif';
+function bukaModalKapsterEdit(id, nama, status) {
+    statusKapsterAwal = status;
     document.getElementById('modalKapsterTitle').innerText = 'Edit Data Kapster';
     modeForm('formKapster', 'kapsterAction', id);
     document.getElementById('kapsterId').value = id;
     document.getElementById('kapsterNama').value = nama;
-    document.getElementById('kapsterSpesialisasi').value = spesialisasi;
     document.getElementById('kapsterStatus').value = status;
     document.getElementById('modalKapster').classList.remove('hidden');
 }
@@ -387,7 +398,7 @@ function bukaModalProdukEdit(id, nama, harga, stok, gambar) {
     modeForm('formProduk', 'produkAction', id);
     document.getElementById('produkId').value = id;
     document.getElementById('produkNama').value = nama;
-    document.getElementById('produkHarga').value = harga;
+    isiHarga('produkHarga', harga);
     document.getElementById('produkStok').value = stok;
     document.getElementById('produkGambar').value = gambar;
     document.getElementById('modalProduk').classList.remove('hidden');
@@ -427,19 +438,22 @@ function bukaModalLayananTambah() {
     document.getElementById('layananDurasi').value = '';
     document.getElementById('layananHarga').value = '';
     document.getElementById('layananStatus').value = 'Aktif';
-    document.getElementById('gambarLayananDiv').classList.remove('hidden');
+    document.getElementById('layananGambar').value = '';
+    document.getElementById('layananGambarInfo').classList.add('hidden');
     document.getElementById('modalLayanan').classList.remove('hidden');
 }
-function bukaModalLayananEdit(id, nama, kategori, durasi, harga, status) {
+function bukaModalLayananEdit(id, nama, kategori, durasi, harga, status, gambar) {
     document.getElementById('modalLayananTitle').innerText = 'Edit Layanan Katalog';
     modeForm('formLayanan', 'layananAction', id);
     document.getElementById('layananId').value = id;
     document.getElementById('layananNama').value = nama;
     document.getElementById('layananKategori').value = kategori;
     document.getElementById('layananDurasi').value = durasi;
-    document.getElementById('layananHarga').value = harga;
+    isiHarga('layananHarga', harga);
     document.getElementById('layananStatus').value = status;
-    document.getElementById('gambarLayananDiv').classList.add('hidden');
+    // Hanya URL luar yang ditampilkan di kolom; gambar dari perangkat dipertahankan bila kolom dikosongkan
+    document.getElementById('layananGambar').value = /^https?:/i.test(gambar) ? gambar : '';
+    document.getElementById('layananGambarInfo').classList.remove('hidden');
     document.getElementById('modalLayanan').classList.remove('hidden');
 }
 </script>
