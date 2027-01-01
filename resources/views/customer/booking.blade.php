@@ -18,6 +18,8 @@
         <div class="mb-6 p-4 bg-red-50 border border-red-200 text-xs text-red-700 rounded-lg">{{ $error }}</div>
     @endif
 
+    <div id="notice-live" class="hidden mb-6 p-4 bg-yellow-50 border border-yellow-200 text-xs text-yellow-800 rounded-lg"></div>
+
     <form method="POST" action="{{ route('booking.store') }}" class="grid grid-cols-1 lg:grid-cols-3 gap-8 items-start">
         @csrf
         <input type="hidden" name="layanan_id" value="{{ $layanan['id'] }}">
@@ -47,7 +49,7 @@
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     @foreach($kapster_list as $kp)
                     @php $is_sel_kap = ($kp['id'] === $kapster_pilih); @endphp
-                        <button type="button" onclick="selectKapster({{ js_attr($kp['id']) }})"
+                        <button type="button" data-kapster-id="{{ $kp['id'] }}" onclick="selectKapster({{ js_attr($kp['id']) }})"
                                 class="p-3 rounded-lg border text-left transition flex items-center gap-3 {{ $is_sel_kap ? 'bg-[#1D4E89] text-white border-[#1D4E89]' : 'bg-white text-gray-800 border-gray-200 hover:bg-gray-50' }}">
                             <div class="w-9 h-9 rounded-full bg-black/20 flex items-center justify-center font-bold text-xs">
                                 {{ strtoupper(substr($kp['nama'], 0, 1)) }}
@@ -81,7 +83,7 @@
                     <span>Jam tersedia untuk kapster terpilih</span>
                     <span class="text-[11px] text-gray-400">WIB</span>
                 </div>
-                <div class="grid grid-cols-4 sm:grid-cols-6 gap-2">
+                <div id="live-slot" class="grid grid-cols-4 sm:grid-cols-6 gap-2">
                     @foreach($jam_tersedia as $j)
                     @php
                         $is_lewat = ($jam_status[$j] === 'lewat');
@@ -89,15 +91,15 @@
                         $is_selected = ($j === $jam_pilih);
                     @endphp
                         @if($is_lewat)
-                            <span class="py-2 text-center text-xs rounded-lg border border-gray-200 bg-gray-100 text-gray-400 line-through cursor-not-allowed">
+                            <span data-jam="{{ $j }}" data-status="lewat" class="py-2 text-center text-xs rounded-lg border border-gray-200 bg-gray-100 text-gray-400 line-through cursor-not-allowed">
                                 {{ $j }} (Lewat)
                             </span>
                         @elseif($is_booked)
-                            <span class="py-2 text-center text-xs rounded-lg border border-gray-200 bg-gray-100 text-gray-400 line-through cursor-not-allowed">
+                            <span data-jam="{{ $j }}" data-status="penuh" class="py-2 text-center text-xs rounded-lg border border-gray-200 bg-gray-100 text-gray-400 line-through cursor-not-allowed">
                                 {{ $j }} (Penuh)
                             </span>
                         @else
-                            <button type="button" onclick="selectJam({{ js_attr($j) }})"
+                            <button type="button" data-jam="{{ $j }}" data-status="ok" onclick="selectJam({{ js_attr($j) }})"
                                class="py-2 text-center text-xs font-semibold rounded-lg border transition {{ $is_selected ? 'bg-[#1D4E89] text-white border-[#1D4E89]' : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50' }}">
                                 {{ $j }}
                             </button>
@@ -175,7 +177,7 @@
                     Bayar langsung di barbershop
                 </div>
 
-                <button type="submit" class="w-full btn-primary py-3 rounded-lg text-xs font-semibold">
+                <button type="submit" id="btnKonfirmasi" class="w-full btn-primary py-3 rounded-lg text-xs font-semibold disabled:opacity-50 disabled:cursor-not-allowed">
                     Konfirmasi booking
                 </button>
                 <p class="text-[10px] text-gray-400 text-center mt-2">Pastikan tanggal, jam, dan nomor WhatsApp sudah benar.</p>
@@ -189,6 +191,7 @@
     </form>
 </div>
 
+<script src="{{ asset('js/live-poll.js') }}"></script>
 <script>
 function selectKapster(id) {
     const url = new URL(window.location.href);
@@ -205,5 +208,32 @@ function selectJam(jam) {
     url.searchParams.set('jam', jam);
     window.location.href = url.toString();
 }
+
+// Pembaruan otomatis daftar jam; peringatkan bila pilihan sudah diambil orang lain
+const JAM_PILIH = @json($jam_pilih);
+const KAPSTER_PILIH = @json($kapster_pilih);
+
+function evaluasiPilihan(root) {
+    const notice = document.getElementById('notice-live');
+    const tombol = document.getElementById('btnKonfirmasi');
+    let pesan = '';
+    if (KAPSTER_PILIH && !root.querySelector('[data-kapster-id="' + KAPSTER_PILIH + '"]')) {
+        pesan = 'Kapster yang kamu pilih sedang tidak tersedia. Silakan pilih kapster lain.';
+    } else {
+        const slot = root.querySelector('#live-slot [data-jam="' + JAM_PILIH + '"]');
+        if (slot && slot.dataset.status !== 'ok') {
+            pesan = 'Jam ' + JAM_PILIH + ' WIB sudah tidak tersedia (baru diambil pelanggan lain atau sudah lewat). Silakan pilih jam lain.';
+        }
+    }
+    notice.textContent = pesan;
+    notice.classList.toggle('hidden', pesan === '');
+    tombol.disabled = pesan !== '';
+}
+evaluasiPilihan(document);
+livePoll({
+    selector: '#live-slot',
+    interval: 4000,
+    afterPoll: function (doc) { evaluasiPilihan(doc); }
+});
 </script>
 @endsection

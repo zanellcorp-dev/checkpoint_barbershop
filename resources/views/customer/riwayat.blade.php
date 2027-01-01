@@ -10,9 +10,43 @@
     @if(request()->has('success'))
         <div class="mb-6 p-4 bg-green-50 border border-green-200 text-xs text-green-700 rounded-lg">Booking kunjunganmu berhasil dikonfirmasi!</div>
     @endif
+    @if(session('sukses'))
+        <div class="mb-6 p-4 bg-green-50 border border-green-200 text-xs text-green-700 rounded-lg">{{ session('sukses') }}</div>
+    @endif
+    @if(session('error'))
+        <div class="mb-6 p-4 bg-red-50 border border-red-200 text-xs text-red-700 rounded-lg">{{ session('error') }}</div>
+    @endif
 
     <div class="bg-white rounded-xl border border-gray-200 p-6 shadow-sm">
-        <div class="overflow-x-auto">
+        <div id="live-riwayat" class="overflow-x-auto">
+            @foreach($riwayat_list as $r)
+                @if(\App\Services\PenggantiKapster::terdampak($r))
+                <div class="mb-4 p-4 rounded-lg bg-yellow-50 border border-yellow-300 text-xs text-yellow-900" data-banner-id="{{ $r['id'] }}">
+                    <div class="font-semibold mb-1">Kapster pilihanmu sedang {{ strtolower($r->kapster->status) }}</div>
+                    <p>Booking {{ $r['kode_trx'] }} ({{ $r['nama_layanan'] ?? '-' }}, hari ini jam {{ $r['jam_mulai'] }} WIB) dengan kapster <strong>{{ $r['nama_kapster'] }}</strong> tidak dapat dilayani. Pilih kapster lain untuk melanjutkan booking, atau batalkan booking ini.</p>
+                    <div class="mt-3 flex flex-wrap items-center gap-2">
+                        @if(($pengganti[$r['id']] ?? collect())->isNotEmpty())
+                            <form method="POST" action="{{ route('riwayat.ganti-kapster', $r['id']) }}" class="flex flex-wrap items-center gap-2">
+                                @csrf
+                                <select name="kapster_id" class="px-2 py-1.5 border border-yellow-300 rounded-lg bg-white text-gray-800">
+                                    @foreach($pengganti[$r['id']] as $kp)
+                                        <option value="{{ $kp->id }}">{{ $kp->nama }}</option>
+                                    @endforeach
+                                </select>
+                                <button type="submit" class="btn-primary px-3 py-1.5 rounded-lg font-semibold">Pilih kapster ini</button>
+                            </form>
+                        @endif
+                        <form method="POST" action="{{ route('riwayat.batalkan', $r['id']) }}" onsubmit="return confirm('Batalkan booking ini?')">
+                            @csrf
+                            <button type="submit" class="bg-red-50 hover:bg-red-100 text-red-600 px-3 py-1.5 rounded-lg font-semibold transition">Batalkan booking</button>
+                        </form>
+                    </div>
+                    @if(($pengganti[$r['id']] ?? collect())->isEmpty())
+                        <p class="mt-2 text-yellow-800">Tidak ada kapster lain yang kosong pada jam ini. Kamu bisa membatalkan booking, lalu booking ulang di jam lain.</p>
+                    @endif
+                </div>
+                @endif
+            @endforeach
             <table class="w-full text-left text-xs">
                 <thead>
                     <tr class="text-gray-400 border-b border-gray-100">
@@ -34,7 +68,7 @@
                     @else
                         @foreach($riwayat_list as $r)
                         @php $nama_layanan_tampil = $r['nama_layanan'] ?? '-'; @endphp
-                            <tr>
+                            <tr data-berhalangan="{{ \App\Services\PenggantiKapster::terdampak($r) ? 1 : 0 }}" data-id="{{ $r['id'] }}" data-kode="{{ $r['kode_trx'] }}" data-status="{{ $r['status_layanan'] }}" data-bayar="{{ $r['status_bayar'] }}">
                                 <td class="py-4 font-semibold text-gray-800">{{ $r['kode_trx'] }}</td>
                                 <td class="py-4 font-medium text-gray-900">{{ $r['nama_pelanggan'] }}</td>
                                 <td class="py-4 text-gray-600">
@@ -65,4 +99,29 @@
         </div>
     </div>
 </div>
+<script src="{{ asset('js/live-poll.js') }}"></script>
+<script>
+// Status booking diperbarui otomatis tiap 8 detik
+livePoll({
+    selector: '#live-riwayat',
+    interval: 8000,
+    beforeSwap: function (lama, baru) {
+        const lalu = {};
+        lama.querySelectorAll('tr[data-id]').forEach(function (tr) {
+            lalu[tr.dataset.id] = { status: tr.dataset.status, bayar: tr.dataset.bayar, berhalangan: tr.dataset.berhalangan };
+        });
+        baru.querySelectorAll('tr[data-id]').forEach(function (tr) {
+            const l = lalu[tr.dataset.id];
+            if (!l) { return; }
+            if (l.berhalangan === '0' && tr.dataset.berhalangan === '1') {
+                liveToast('Kapster pilihanmu berhalangan. Pilih kapster lain atau batalkan booking ' + tr.dataset.kode);
+            } else if (l.status !== tr.dataset.status) {
+                liveToast('Status ' + tr.dataset.kode + ' kini: ' + tr.dataset.status);
+            } else if (l.bayar !== tr.dataset.bayar) {
+                liveToast('Pembayaran ' + tr.dataset.kode + ': ' + tr.dataset.bayar);
+            }
+        });
+    }
+});
+</script>
 @endsection
